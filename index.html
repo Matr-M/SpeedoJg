@@ -21,8 +21,9 @@
             overflow: hidden;
             background: transparent;
             display: flex;
-            align-items: center;
-            justify-content: center;
+            align-items: flex-end;
+            justify-content: flex-end;
+            padding: 24px;
             font-family: 'Chakra Petch', sans-serif;
         }
 
@@ -37,6 +38,133 @@
         .holo-panel.hidden {
             opacity: 0;
             pointer-events: none;
+        }
+
+        .holo-panel.state-off .holo-content {
+            opacity: 0.14;
+            filter: blur(0.6px) saturate(0.2);
+        }
+
+        .holo-content {
+            transition: opacity 0.4s ease, filter 0.4s ease;
+        }
+
+        .holo-off-badge {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            justify-content: center;
+            padding-right: 12px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+        }
+
+        .holo-panel.state-off .holo-off-badge {
+            opacity: 1;
+        }
+
+        .holo-off-text {
+            font-family: 'Chakra Petch', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 3px;
+            color: rgba(255, 255, 255, 0.38);
+        }
+
+        .holo-off-line {
+            width: 56px;
+            height: 2px;
+            margin-top: 5px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 99px;
+        }
+
+        /* ===== Animasi WELCOME saat mesin nyala ===== */
+        .holo-welcome {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            justify-content: center;
+            padding-right: 4px;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .holo-panel.state-welcome .holo-content {
+            opacity: 0.08;
+            filter: blur(2px);
+        }
+
+        .holo-panel.state-welcome .holo-welcome {
+            opacity: 1;
+        }
+
+        .welcome-word {
+            font-family: 'Chakra Petch', sans-serif;
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: 6px;
+            color: #ffffff;
+            text-shadow: 0 0 18px rgba(74, 222, 128, 0.85), 0 0 34px rgba(255, 255, 255, 0.55);
+            opacity: 0;
+            transform: translateY(6px) scale(0.94);
+            filter: blur(6px);
+        }
+
+        .holo-panel.state-welcome .welcome-word {
+            animation: welcomeReveal 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .welcome-laser {
+            width: 0%;
+            height: 2px;
+            margin-top: 4px;
+            background: linear-gradient(90deg, transparent, #4ade80, #ffffff, transparent);
+            box-shadow: 0 0 14px rgba(74, 222, 128, 0.9);
+            border-radius: 99px;
+        }
+
+        .holo-panel.state-welcome .welcome-laser {
+            animation: laserSweep 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .welcome-sub {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 2.5px;
+            color: #4ade80;
+            margin-top: 4px;
+            opacity: 0;
+        }
+
+        .holo-panel.state-welcome .welcome-sub {
+            animation: subFade 2.2s ease forwards;
+        }
+
+        @keyframes welcomeReveal {
+            0%   { opacity: 0; filter: blur(8px); transform: translateY(8px) scale(0.92); letter-spacing: 12px; }
+            22%  { opacity: 1; filter: blur(0px); transform: translateY(0) scale(1); letter-spacing: 6px; }
+            72%  { opacity: 1; filter: blur(0px); transform: translateY(0) scale(1); letter-spacing: 6px; }
+            100% { opacity: 0; filter: blur(6px); transform: translateY(-4px) scale(1.04); letter-spacing: 2px; }
+        }
+
+        @keyframes laserSweep {
+            0%   { width: 0%; opacity: 0; }
+            20%  { width: 100%; opacity: 1; }
+            75%  { width: 100%; opacity: 0.9; }
+            100% { width: 0%; opacity: 0; }
+        }
+
+        @keyframes subFade {
+            0%, 15% { opacity: 0; }
+            35%, 70% { opacity: 0.95; }
+            100% { opacity: 0; }
         }
 
         .holo-panel.state-redline {
@@ -147,20 +275,35 @@
     </style>
 </head>
 <body>
-    <div id="holo-panel" class="holo-panel">
-        <div class="holo-top-row">
-            <div id="holo-speed" class="holo-speed"><span class="dim-zero">00</span>0</div>
-            <div class="holo-flags">
-                <span id="flag-hbr">HBK</span>
-                <span id="flag-abs">ABS</span>
+    <div id="holo-panel" class="holo-panel state-off">
+        <div class="holo-content">
+            <div class="holo-top-row">
+                <div id="holo-speed" class="holo-speed"><span class="dim-zero">00</span>0</div>
+                <div class="holo-flags">
+                    <span id="flag-hbr">HBK</span>
+                    <span id="flag-abs">ABS</span>
+                </div>
+            </div>
+            <div class="holo-meta-row">
+                <span id="holo-gear" class="holo-gear">GEAR N</span>
+                <span id="holo-unit" class="holo-unit">KMH</span>
+            </div>
+            <div class="rpm-bar-track">
+                <div id="rpm-fill" class="rpm-bar-fill"></div>
             </div>
         </div>
-        <div class="holo-meta-row">
-            <span id="holo-gear" class="holo-gear">GEAR N</span>
-            <span id="holo-unit" class="holo-unit">KMH</span>
+
+        <!-- Tampilan Mati (Standby) -->
+        <div class="holo-off-badge">
+            <span class="holo-off-text">STANDBY</span>
+            <div class="holo-off-line"></div>
         </div>
-        <div class="rpm-bar-track">
-            <div id="rpm-fill" class="rpm-bar-fill"></div>
+
+        <!-- Animasi WELCOME saat Mesin Nyala -->
+        <div class="holo-welcome">
+            <div class="welcome-word">WELCOME</div>
+            <div class="welcome-laser"></div>
+            <div class="welcome-sub">SYSTEM ONLINE</div>
         </div>
     </div>
 
@@ -192,8 +335,46 @@
             visible: true
         };
 
-        function clamp01(n) {
-            return Math.min(1, Math.max(0, Number(n) || 0));
+        let isWelcoming = false;
+        let welcomeTimer = null;
+        let sweepVal = 0;
+
+        function playWelcomeSequence() {
+            isWelcoming = true;
+            clearTimeout(welcomeTimer);
+            panel.classList.remove('state-welcome');
+            void panel.offsetWidth;
+            panel.classList.add('state-welcome');
+
+            // Startup sweep RPM bar bersamaan dengan Welcome
+            const start = Date.now();
+            const dur = 2000;
+            function step() {
+                if (!state.engine) { sweepVal = 0; return; }
+                const t = (Date.now() - start) / dur;
+                if (t >= 1) {
+                    sweepVal = 0;
+                    render();
+                    return;
+                }
+                sweepVal = t < 0.5 ? t * 2 : (1 - t) * 2;
+                render();
+                requestAnimationFrame(step);
+            }
+            requestAnimationFrame(step);
+
+            welcomeTimer = setTimeout(() => {
+                isWelcoming = false;
+                panel.classList.remove('state-welcome');
+                render();
+            }, 2200);
+        }
+
+        function stopWelcomeSequence() {
+            isWelcoming = false;
+            sweepVal = 0;
+            clearTimeout(welcomeTimer);
+            panel.classList.remove('state-welcome');
         }
 
         function toBool(v) {
@@ -203,6 +384,8 @@
             }
             return !!v;
         }
+
+        const clamp01 = n => Math.min(1, Math.max(0, Number(n) || 0));
 
         function formatLeadingZeros(num) {
             const clamped = Math.max(0, Math.round(num));
@@ -229,7 +412,8 @@
 
             const sc = SCALES[state.speedMode] || SCALES[0];
             const displaySpeed = state.speed * sc.factor;
-            const isRedline = state.engine && state.rpm >= 0.8;
+            const rpmShown = Math.max(clamp01(state.rpm), sweepVal);
+            const isRedline = state.engine && !isWelcoming && state.rpm >= 0.8;
 
             // Logika Gear: > 0 angka, 0 = R kalau bergerak, N kalau diam
             let gearText = 'N';
@@ -237,10 +421,11 @@
             if (g > 0) gearText = String(g);
             else if (state.speed >= 0.6) gearText = 'R';
 
+            panel.classList.toggle('state-off', !state.engine);
             speedEl.innerHTML = formatLeadingZeros(displaySpeed);
-            gearEl.textContent = 'GEAR ' + gearText;
+            gearEl.textContent = state.engine ? ('GEAR ' + gearText) : 'GEAR -';
             unitEl.textContent = sc.unit;
-            rpmFill.style.width = (clamp01(state.rpm) * 100).toFixed(1) + '%';
+            rpmFill.style.width = (rpmShown * 100).toFixed(1) + '%';
 
             panel.classList.toggle('state-redline', isRedline);
             hbrEl.className = (!state.seatbelts && state.engine) ? 'flag-warn' : '';
@@ -248,7 +433,13 @@
         }
 
         // ===== Fungsi Global yang Dipanggil Langsung oleh Server FiveM =====
-        window.setEngine = function(on) { state.engine = toBool(on); render(); };
+        window.setEngine = function(on) {
+            const was = state.engine;
+            state.engine = toBool(on);
+            if (state.engine && !was) playWelcomeSequence();
+            if (!state.engine && was) stopWelcomeSequence();
+            render();
+        };
         window.setSpeed = function(spd) { state.speed = Math.abs(Number(spd) || 0); render(); };
         window.setRPM = function(rpm) {
             const n = Number(rpm) || 0;
@@ -280,6 +471,49 @@
             const args = Array.isArray(d.args) ? d.args : [d.value !== undefined ? d.value : (d.state !== undefined ? d.state : d.data)];
             window[name].apply(window, args);
         });
+
+        // ===== Panel Debug Otomatis (tambahkan ?debug di akhir URL) =====
+        if (/[?&]debug\b/.test(location.search)) {
+            const log = {};
+            const messages = [];
+            const errors = [];
+            const dbg = document.createElement('pre');
+            dbg.style.cssText = 'position:fixed;top:6px;left:6px;margin:0;padding:8px;z-index:9999;' +
+                'background:rgba(0,0,0,0.82);color:#8ff0a4;font:11px/1.3 monospace;border-radius:6px;' +
+                'pointer-events:none;max-width:95vw;white-space:pre-wrap;';
+            document.body.appendChild(dbg);
+
+            const drawDbg = () => {
+                const rows = API_NAMES.map(n => {
+                    const e = log[n];
+                    return e ? `${n.padEnd(17)} ${JSON.stringify(e.args)} x${e.count}`
+                             : `${n.padEnd(17)} (belum)`;
+                });
+                dbg.textContent = 'DEBUG\n' + rows.join('\n') +
+                    (messages.length ? '\n\nMSG:\n' + messages.join('\n') : '') +
+                    (errors.length ? '\n\nERR:\n' + errors.join('\n') : '');
+            };
+
+            API_NAMES.forEach(name => {
+                const orig = window[name];
+                window[name] = function() {
+                    const args = Array.prototype.slice.call(arguments);
+                    const e = log[name] || (log[name] = { args: [], count: 0 });
+                    e.args = args;
+                    e.count++;
+                    drawDbg();
+                    return orig.apply(this, args);
+                };
+            });
+
+            window.addEventListener('error', ev => { errors.push(ev.message); drawDbg(); });
+            window.addEventListener('message', ev => {
+                try { messages.push(JSON.stringify(ev.data).slice(0, 90)); } catch (e) {}
+                if (messages.length > 4) messages.shift();
+                drawDbg();
+            });
+            drawDbg();
+        }
 
         render();
     </script>
