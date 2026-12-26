@@ -270,6 +270,91 @@
             background: #ff2442;
             box-shadow: 0 0 14px #ff2442;
         }
+
+        /* ===== Baris Indikator Tambahan: Sein, Fuel, Health & Odometer ===== */
+        .holo-sub-bars {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .sub-meter {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .sub-meter-lbl {
+            display: flex;
+            justify-content: space-between;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 1px;
+            color: rgba(255, 255, 255, 0.65);
+        }
+
+        .sub-bar-track {
+            width: 100%;
+            height: 2.5px;
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .sub-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: #38bdf8;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+            transition: width 0.2s ease, background-color 0.2s ease;
+        }
+
+        .sub-bar-fill.eng {
+            background: #4ade80;
+            box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+        }
+
+        .sub-bar-fill.low {
+            background: #ff2442;
+            box-shadow: 0 0 10px rgba(255, 36, 66, 0.9);
+        }
+
+        .holo-bottom-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 6px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 1px;
+            color: rgba(255, 255, 255, 0.65);
+        }
+
+        .holo-blinkers {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.18);
+        }
+
+        .holo-blinkers span.active {
+            color: #4ade80;
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.95);
+            animation: holoBlink 0.5s infinite alternate;
+        }
+
+        .holo-flags .flag-blink-warn {
+            color: #ff4761;
+            text-shadow: 0 0 10px rgba(255, 36, 66, 0.95);
+            animation: holoBlink 0.45s infinite alternate;
+        }
+
+        @keyframes holoBlink {
+            from { opacity: 1; }
+            to { opacity: 0.2; }
+        }
     </style>
 </head>
 <body>
@@ -288,6 +373,27 @@
             </div>
             <div class="rpm-bar-track">
                 <div id="rpm-fill" class="rpm-bar-fill"></div>
+            </div>
+
+            <!-- Bar Fuel & Engine Health -->
+            <div class="holo-sub-bars">
+                <div class="sub-meter">
+                    <div class="sub-meter-lbl"><span>FUEL</span><span id="fuel-txt">100%</span></div>
+                    <div class="sub-bar-track"><div id="fuel-fill" class="sub-bar-fill"></div></div>
+                </div>
+                <div class="sub-meter">
+                    <div class="sub-meter-lbl"><span>ENG</span><span id="eng-txt">100%</span></div>
+                    <div class="sub-bar-track"><div id="eng-fill" class="sub-bar-fill eng"></div></div>
+                </div>
+            </div>
+
+            <!-- Sein & Odometer -->
+            <div class="holo-bottom-row">
+                <div class="holo-blinkers">
+                    <span id="ind-left">◀</span>
+                    <span id="ind-right">▶</span>
+                </div>
+                <span id="holo-odo">000000.0</span>
             </div>
         </div>
 
@@ -313,6 +419,13 @@
         const hbrEl = document.getElementById('flag-hbr');
         const absEl = document.getElementById('flag-abs');
         const rpmFill = document.getElementById('rpm-fill');
+        const fuelFill = document.getElementById('fuel-fill');
+        const fuelTxt = document.getElementById('fuel-txt');
+        const engFill = document.getElementById('eng-fill');
+        const engTxt = document.getElementById('eng-txt');
+        const indLeftEl = document.getElementById('ind-left');
+        const indRightEl = document.getElementById('ind-right');
+        const odoEl = document.getElementById('holo-odo');
 
         const SCALES = {
             0: { factor: 3.6,      unit: 'KMH' },
@@ -329,6 +442,9 @@
             health: 1,
             gear: 0,
             lights: 0,
+            leftInd: false,
+            rightInd: false,
+            odometer: 0,
             seatbelts: false,
             visible: true
         };
@@ -426,8 +542,27 @@
             rpmFill.style.width = (rpmShown * 100).toFixed(1) + '%';
 
             panel.classList.toggle('state-redline', isRedline);
-            hbrEl.className = (!state.seatbelts && state.engine) ? 'flag-warn' : '';
+            hbrEl.className = (!state.seatbelts && state.engine) ? 'flag-blink-warn' : '';
+            hbrEl.textContent = (!state.seatbelts && state.engine) ? 'BELT' : 'HBK';
+            absEl.textContent = state.lights === 2 ? 'HIGH' : (state.lights === 1 ? 'LOW' : 'ABS');
             absEl.className = (state.lights > 0 || isRedline) ? 'flag-active' : '';
+
+            // Fuel & Engine Health
+            const fuelPct = Math.round(clamp01(state.fuel) * 100);
+            const engPct = Math.round(clamp01(state.health) * 100);
+            fuelFill.style.width = fuelPct + '%';
+            fuelTxt.textContent = fuelPct + '%';
+            fuelFill.classList.toggle('low', fuelPct <= 20);
+
+            engFill.style.width = engPct + '%';
+            engTxt.textContent = engPct + '%';
+            engFill.classList.toggle('low', engPct <= 30);
+
+            // Lampu Sein & Odometer
+            indLeftEl.classList.toggle('active', state.engine && state.leftInd);
+            indRightEl.classList.toggle('active', state.engine && state.rightInd);
+            const odoVal = state.speedMode === 0 ? state.odometer * 1.609344 : state.odometer;
+            odoEl.textContent = String(odoVal.toFixed(1)).padStart(8, '0') + (state.speedMode === 0 ? ' KM' : ' MI');
         }
 
         // ===== Fungsi Global yang Dipanggil Langsung oleh Server FiveM =====
@@ -448,11 +583,11 @@
         window.setHealth = function(h) { state.health = clamp01(h); render(); };
         window.setGear = function(g) { state.gear = Number(g) || 0; render(); };
         window.setHeadlights = function(lvl) { state.lights = Number(lvl) || 0; render(); };
-        window.setLeftIndicator = function() {};
-        window.setRightIndicator = function() {};
+        window.setLeftIndicator = function(on) { state.leftInd = toBool(on); render(); };
+        window.setRightIndicator = function(on) { state.rightInd = toBool(on); render(); };
         window.setSeatbelts = function(on) { state.seatbelts = toBool(on); render(); };
         window.setSpeedMode = function(mode) { state.speedMode = SCALES[mode] ? Number(mode) : 0; render(); };
-        window.setOdometer = function() {};
+        window.setOdometer = function(dist) { state.odometer = Math.max(0, Number(dist) || 0); render(); };
         window.setVisible = function(vis) { state.visible = toBool(vis); render(); };
 
         // Tetap mendukung postMessage seperti { action: 'setSpeed', value: 25 }
