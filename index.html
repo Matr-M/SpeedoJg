@@ -173,6 +173,37 @@
         const absEl = document.getElementById('flag-abs');
         const rpmFill = document.getElementById('rpm-fill');
 
+        const SCALES = {
+            0: { factor: 3.6,      unit: 'KMH' },
+            1: { factor: 2.236936, unit: 'MPH' },
+            2: { factor: 1.943844, unit: 'KTS' }
+        };
+
+        const state = {
+            engine: false,
+            speed: 0,       // m/s
+            speedMode: 0,   // 0: KMH, 1: MPH, 2: Knots
+            rpm: 0,         // 0..1
+            fuel: 1,
+            health: 1,
+            gear: 0,
+            lights: 0,
+            seatbelts: false,
+            visible: true
+        };
+
+        function clamp01(n) {
+            return Math.min(1, Math.max(0, Number(n) || 0));
+        }
+
+        function toBool(v) {
+            if (typeof v === 'string') {
+                const t = v.trim().toLowerCase();
+                return !(t === '' || t === 'false' || t === '0' || t === 'off' || t === 'null' || t === 'undefined');
+            }
+            return !!v;
+        }
+
         function formatLeadingZeros(num) {
             const clamped = Math.max(0, Math.round(num));
             const s = String(clamped).padStart(3, '0');
@@ -189,33 +220,68 @@
             return out;
         }
 
-        // Fleksibel menerima berbagai format pesan NUI/DUI FiveM
-        window.addEventListener('message', (event) => {
-            const raw = event.data;
-            if (!raw || typeof raw !== 'object') return;
-            const d = raw.data && typeof raw.data === 'object' ? raw.data : raw;
-
-            if (d.show === false || d.display === false || d.inVehicle === false) {
+        function render() {
+            if (!state.visible) {
                 panel.classList.add('hidden');
                 return;
             }
             panel.classList.remove('hidden');
 
-            const speed = Number(d.speed ?? d.kmh ?? d.mph ?? 0);
-            const rpmRaw = Number(d.rpm ?? 0);
-            const rpm = rpmRaw > 1.5 ? Math.min(1, rpmRaw / 10000) : Math.max(0, Math.min(1, rpmRaw));
-            const gear = d.gear ?? (speed === 0 ? 'N' : '1');
-            const isRedline = rpm >= 0.85;
+            const sc = SCALES[state.speedMode] || SCALES[0];
+            const displaySpeed = state.speed * sc.factor;
+            const isRedline = state.engine && state.rpm >= 0.8;
 
-            speedEl.innerHTML = formatLeadingZeros(speed);
-            gearEl.textContent = 'GEAR ' + gear;
-            unitEl.textContent = d.unit ? String(d.unit).toUpperCase() : (d.mph !== undefined ? 'MPH' : 'KMH');
-            rpmFill.style.width = (rpm * 100).toFixed(1) + '%';
+            // Logika Gear: > 0 angka, 0 = R kalau bergerak, N kalau diam
+            let gearText = 'N';
+            const g = Math.max(0, Math.floor(Number(state.gear) || 0));
+            if (g > 0) gearText = String(g);
+            else if (state.speed >= 0.6) gearText = 'R';
+
+            speedEl.innerHTML = formatLeadingZeros(displaySpeed);
+            gearEl.textContent = 'GEAR ' + gearText;
+            unitEl.textContent = sc.unit;
+            rpmFill.style.width = (clamp01(state.rpm) * 100).toFixed(1) + '%';
 
             panel.classList.toggle('state-redline', isRedline);
-            hbrEl.className = (d.handbrake || d.brake || (speed === 0 && rpm < 0.15)) ? 'flag-warn' : '';
-            absEl.className = (d.abs || isRedline) ? 'flag-active' : '';
+            hbrEl.className = (!state.seatbelts && state.engine) ? 'flag-warn' : '';
+            absEl.className = (state.lights > 0 || isRedline) ? 'flag-active' : '';
+        }
+
+        // ===== Fungsi Global yang Dipanggil Langsung oleh Server FiveM =====
+        window.setEngine = function(on) { state.engine = toBool(on); render(); };
+        window.setSpeed = function(spd) { state.speed = Math.abs(Number(spd) || 0); render(); };
+        window.setRPM = function(rpm) {
+            const n = Number(rpm) || 0;
+            state.rpm = clamp01(n > 1.5 ? n / 9000 : n);
+            render();
+        };
+        window.setFuel = function(f) { state.fuel = clamp01(f); render(); };
+        window.setHealth = function(h) { state.health = clamp01(h); render(); };
+        window.setGear = function(g) { state.gear = Number(g) || 0; render(); };
+        window.setHeadlights = function(lvl) { state.lights = Number(lvl) || 0; render(); };
+        window.setLeftIndicator = function() {};
+        window.setRightIndicator = function() {};
+        window.setSeatbelts = function(on) { state.seatbelts = toBool(on); render(); };
+        window.setSpeedMode = function(mode) { state.speedMode = SCALES[mode] ? Number(mode) : 0; render(); };
+        window.setOdometer = function() {};
+        window.setVisible = function(vis) { state.visible = toBool(vis); render(); };
+
+        // Tetap mendukung postMessage seperti { action: 'setSpeed', value: 25 }
+        const API_NAMES = [
+            'setEngine', 'setSpeed', 'setRPM', 'setFuel', 'setHealth', 'setGear',
+            'setHeadlights', 'setLeftIndicator', 'setRightIndicator', 'setSeatbelts',
+            'setSpeedMode', 'setOdometer', 'setVisible'
+        ];
+        window.addEventListener('message', (ev) => {
+            const d = ev.data;
+            if (!d || typeof d !== 'object') return;
+            const name = d.action || d.type || d.fn || d.name;
+            if (!API_NAMES.includes(name) || typeof window[name] !== 'function') return;
+            const args = Array.isArray(d.args) ? d.args : [d.value !== undefined ? d.value : (d.state !== undefined ? d.state : d.data)];
+            window[name].apply(window, args);
         });
+
+        render();
     </script>
 </body>
 </html>
