@@ -24,13 +24,13 @@
 
         /* Animasi Intro & Outro Mesin */
         @keyframes holoIntro {
-            0% { opacity: 0; transform: scale(0.88) translateY(18px); filter: blur(10px) brightness(0.3); }
-            45% { opacity: 1; transform: scale(1.03) translateY(-2px); filter: blur(0) brightness(1.45); }
-            100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0) brightness(1); }
+            0% { opacity: 0; transform: translate(var(--tx, 0px), calc(var(--ty, 0px) + 18px)) scale(calc(var(--sc, 1) * 0.88)); filter: blur(10px) brightness(0.3); }
+            45% { opacity: 1; transform: translate(var(--tx, 0px), calc(var(--ty, 0px) - 2px)) scale(calc(var(--sc, 1) * 1.03)); filter: blur(0) brightness(1.45); }
+            100% { opacity: 1; transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--sc, 1)); filter: blur(0) brightness(1); }
         }
         @keyframes holoOutro {
-            0% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0) brightness(1); }
-            100% { opacity: 0; transform: scale(0.9) translateY(14px); filter: blur(8px) brightness(0.2); }
+            0% { opacity: 1; transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--sc, 1)); filter: blur(0) brightness(1); }
+            100% { opacity: 0; transform: translate(var(--tx, 0px), calc(var(--ty, 0px) + 14px)) scale(calc(var(--sc, 1) * 0.9)); filter: blur(8px) brightness(0.2); }
         }
         .holo-stage {
             position: fixed;
@@ -54,7 +54,7 @@
         }
         .holo-stage.damage-shake { animation: holoDamageShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
 
-        /* Audio-only YouTube Dock (di luar Pop-Out agar tetap hidup saat ditutup) */
+        /* Audio-only YouTube Dock (di luar Pop-Out agar tetap hidup saat menu ditutup) */
         .shared-youtube-dock {
             position: fixed;
             left: 0;
@@ -75,7 +75,7 @@
 </head>
 <body class="w-screen h-screen bg-transparent overflow-hidden">
 
-    <!-- Status Banner NUI (hanya muncul saat intro / engine off / cursor mode) -->
+    <!-- Status Banner NUI -->
     <div id="intro-indicator" class="hidden fixed right-8 bottom-36 flex flex-col items-end pointer-events-none z-10 transition-opacity duration-500">
         <span class="font-cyber text-lg font-black tracking-[0.32em] text-white" style="text-shadow: 0 0 18px rgba(255,255,255,0.8), 0 0 36px rgba(34,211,238,0.45);">SYSTEM ONLINE</span>
         <span class="font-mono-tech text-[10px] tracking-[0.45em] text-cyan-400 mt-0.5">DRIVE SAFE</span>
@@ -91,7 +91,7 @@
     </div>
 
     <!-- HUD Hologram Utama (Default Kanan Bawah) -->
-    <div id="holo-stage" class="holo-stage hidden flex items-center justify-center rounded-2xl" style="--tx:0px;--ty:0px;--sc:1;transform:translate(0px,0px) scale(1);">
+    <div id="holo-stage" class="holo-stage flex items-center justify-center rounded-2xl" style="--tx:0px;--ty:0px;--sc:1;transform:translate(0px,0px) scale(1);">
         <!-- 1. Minimal Split -->
         <div id="opt-1" class="ui-opt flex flex-col items-center justify-center">
             <div class="w-[360px] sm:w-[440px] px-2 py-2" style="transform: skewX(-10deg);">
@@ -249,7 +249,7 @@
         </div>
     </div>
 
-    <!-- Audio-only YouTube Dock (di luar Pop-Out agar tetap hidup saat ditutup) -->
+    <!-- Audio-only YouTube Dock (di luar Pop-Out agar tetap hidup saat menu ditutup) -->
     <div id="yt-audio-host" class="shared-youtube-dock" aria-hidden="true">
         <div id="sharedYoutubeMount"></div>
     </div>
@@ -262,7 +262,7 @@
         let fuel = 100, engineHealth = 100, odo = 0;
         let seatbelt = true, lightsOn = false;
         let isBooting = false, bootStart = 0;
-        let popoutOpen = false, speedUnit = 'KPH';
+        let popoutOpen = false, speedUnit = 'KPH', currentOpt = 1;
         let holoScale = 1, holoX = 0, holoY = 0;
         let isDragging = false, dragMoved = false;
         let dragStartX = 0, dragStartY = 0, startX = 0, startY = 0;
@@ -294,7 +294,6 @@
             } catch (e) {}
         }
 
-        let currentOpt = 1;
         function loadConfig() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
@@ -629,16 +628,31 @@
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && raceState.cursorMode) {
                 closePopout();
-                fetch(`https://${GetParentResourceName ? GetParentResourceName() : 'hud'}/closeCursor`, {
+                fetch(`https://${typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'hud'}/closeCursor`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({})
                 }).catch(() => {});
             }
+            if (e.key === 'F5' || e.key.toLowerCase() === 'm') {
+                e.preventDefault();
+                setCursorMode(!raceState.cursorMode);
+            }
         });
 
         loadConfig();
+        raceState.inVehicle = true;
+        raceState.engineOn = true;
+        playIntro(true);
         tick();
+
+        // Mode Preview Link Browser: otomatis tampil gelap & cursor aktif saat dibuka dengan ?preview=1
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('preview') || urlParams.has('demo')) {
+            document.documentElement.style.background = '#09090b';
+            document.body.style.background = 'radial-gradient(circle at 75% 75%, #18181b 0%, #09090b 65%, #000000 100%)';
+            setCursorMode(true);
+        }
     </script>
 </body>
 </html>
