@@ -3,814 +3,642 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hologram Speedometer - FiveM URL</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <title>FiveM NUI Hologram Speedometer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <style>
-        * {
-            box-sizing: border-box;
+        html, body {
             margin: 0;
             padding: 0;
-            user-select: none;
-        }
-
-        html, body {
             width: 100%;
             height: 100%;
+            background: transparent !important;
+            color: #ffffff;
             overflow: hidden;
-            background: transparent;
-            font-family: 'Chakra Petch', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
         }
+        .font-cyber { font-family: 'Orbitron', sans-serif; }
+        .font-mono-tech { font-family: 'Share Tech Mono', monospace; }
+        .smooth { transition: width 0.08s linear; }
 
-        .holo-panel {
+        /* Animasi Intro & Outro Mesin */
+        @keyframes holoIntro {
+            0% { opacity: 0; transform: scale(0.88) translateY(18px); filter: blur(10px) brightness(0.3); }
+            45% { opacity: 1; transform: scale(1.03) translateY(-2px); filter: blur(0) brightness(1.45); }
+            100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0) brightness(1); }
+        }
+        @keyframes holoOutro {
+            0% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0) brightness(1); }
+            100% { opacity: 0; transform: scale(0.9) translateY(14px); filter: blur(8px) brightness(0.2); }
+        }
+        .holo-stage {
             position: fixed;
-            right: 24px;
-            bottom: 24px;
-            width: 240px;
-            padding: 8px 6px;
-            background: transparent;
-            cursor: grab;
-            transform-origin: center center;
-            transition: opacity 0.2s ease;
-        }
-
-        .holo-panel.dragging {
-            cursor: grabbing;
-        }
-
-        /* Kontrol mini untuk geser/zoom (muncul saat hover) */
-        .holo-controls {
-            position: absolute;
-            top: -28px;
-            right: 0;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.2s ease;
+            right: 32px;
+            bottom: 28px;
+            transform-origin: right bottom;
+            transition: opacity 0.35s ease, filter 0.35s ease;
             z-index: 20;
         }
+        .holo-stage.intro-anim { animation: holoIntro 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .holo-stage.outro-anim { animation: holoOutro 0.65s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+        .holo-stage.engine-off { opacity: 0; pointer-events: none; }
 
-        .holo-panel:hover .holo-controls,
-        .holo-panel.dragging .holo-controls {
-            opacity: 1;
-            pointer-events: auto;
+        /* Efek Goncangan saat Terkena Damage */
+        @keyframes holoDamageShake {
+            0%, 100% { transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--sc, 1)) rotate(0deg); filter: brightness(1); }
+            15% { transform: translate(calc(var(--tx, 0px) - 10px), calc(var(--ty, 0px) + 5px)) scale(var(--sc, 1)) rotate(-1.5deg); filter: brightness(1.4) drop-shadow(0 0 18px rgba(244, 63, 94, 0.9)); }
+            35% { transform: translate(calc(var(--tx, 0px) + 9px), calc(var(--ty, 0px) - 6px)) scale(var(--sc, 1)) rotate(1.4deg); filter: brightness(1.25) drop-shadow(0 0 14px rgba(244, 63, 94, 0.7)); }
+            60% { transform: translate(calc(var(--tx, 0px) - 6px), calc(var(--ty, 0px) - 3px)) scale(var(--sc, 1)) rotate(-0.8deg); }
+            85% { transform: translate(calc(var(--tx, 0px) + 4px), calc(var(--ty, 0px) + 2px)) scale(var(--sc, 1)) rotate(0.4deg); }
         }
+        .holo-stage.damage-shake { animation: holoDamageShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
 
-        .holo-btn {
-            width: 22px;
-            height: 22px;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            border-radius: 5px;
-            background: rgba(0, 0, 0, 0.65);
-            color: #ffffff;
-            font-family: 'Chakra Petch', sans-serif;
-            font-size: 12px;
-            font-weight: 700;
-            line-height: 1;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .holo-btn:hover {
-            background: rgba(74, 222, 128, 0.35);
-            border-color: #4ade80;
-        }
-
-        .holo-btn.reset-btn {
-            width: auto;
-            padding: 0 6px;
-            font-size: 9px;
-            letter-spacing: 0.5px;
-        }
-
-        .holo-panel.hidden {
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        .holo-panel.state-off .holo-content {
-            opacity: 0.14;
-            filter: blur(0.6px) saturate(0.2);
-        }
-
-        .holo-content {
-            transition: opacity 0.4s ease, filter 0.4s ease;
-        }
-
-        .holo-off-badge {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            justify-content: center;
-            padding-right: 12px;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.35s ease;
-        }
-
-        .holo-panel.state-off .holo-off-badge {
-            opacity: 1;
-        }
-
-        .holo-off-text {
-            font-family: 'Chakra Petch', sans-serif;
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: 3px;
-            color: rgba(255, 255, 255, 0.38);
-        }
-
-        .holo-off-line {
-            width: 56px;
-            height: 2px;
-            margin-top: 5px;
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 99px;
-        }
-
-        /* ===== Animasi WELCOME saat mesin nyala ===== */
-        .holo-welcome {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            justify-content: center;
-            padding-right: 4px;
-            opacity: 0;
-            pointer-events: none;
-            z-index: 10;
-        }
-
-        .holo-panel.state-welcome .holo-content {
-            opacity: 0.08;
-            filter: blur(2px);
-        }
-
-        .holo-panel.state-welcome .holo-welcome {
-            opacity: 1;
-        }
-
-        .welcome-word {
-            font-family: 'Chakra Petch', sans-serif;
-            font-size: 32px;
-            font-weight: 700;
-            letter-spacing: 6px;
-            color: #ffffff;
-            text-shadow: 0 0 18px rgba(74, 222, 128, 0.85), 0 0 34px rgba(255, 255, 255, 0.55);
-            opacity: 0;
-            transform: translateY(6px) scale(0.94);
-            filter: blur(6px);
-        }
-
-        .holo-panel.state-welcome .welcome-word {
-            animation: welcomeReveal 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-
-        .welcome-laser {
-            width: 0%;
-            height: 2px;
-            margin-top: 4px;
-            background: linear-gradient(90deg, transparent, #4ade80, #ffffff, transparent);
-            box-shadow: 0 0 14px rgba(74, 222, 128, 0.9);
-            border-radius: 99px;
-        }
-
-        .holo-panel.state-welcome .welcome-laser {
-            animation: laserSweep 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-
-        .welcome-sub {
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 10px;
-            letter-spacing: 2.5px;
-            color: #4ade80;
-            margin-top: 4px;
-            opacity: 0;
-        }
-
-        .holo-panel.state-welcome .welcome-sub {
-            animation: subFade 2.2s ease forwards;
-        }
-
-        @keyframes welcomeReveal {
-            0%   { opacity: 0; filter: blur(8px); transform: translateY(8px) scale(0.92); letter-spacing: 12px; }
-            22%  { opacity: 1; filter: blur(0px); transform: translateY(0) scale(1); letter-spacing: 6px; }
-            72%  { opacity: 1; filter: blur(0px); transform: translateY(0) scale(1); letter-spacing: 6px; }
-            100% { opacity: 0; filter: blur(6px); transform: translateY(-4px) scale(1.04); letter-spacing: 2px; }
-        }
-
-        @keyframes laserSweep {
-            0%   { width: 0%; opacity: 0; }
-            20%  { width: 100%; opacity: 1; }
-            75%  { width: 100%; opacity: 0.9; }
-            100% { width: 0%; opacity: 0; }
-        }
-
-        @keyframes subFade {
-            0%, 15% { opacity: 0; }
-            35%, 70% { opacity: 0.95; }
-            100% { opacity: 0; }
-        }
-
-        .holo-panel.state-redline {
-            animation: holoShake 0.09s infinite linear;
-        }
-
-        @keyframes holoShake {
-            0% { transform: translate(0, 0); }
-            25% { transform: translate(-1px, 0.8px); }
-            50% { transform: translate(1px, -0.8px); }
-            75% { transform: translate(-0.8px, -0.8px); }
-            100% { transform: translate(0.8px, 0.8px); }
-        }
-
-        .holo-top-row {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .holo-speed {
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 68px;
-            line-height: 0.88;
-            letter-spacing: 2px;
-            color: #ffffff;
-            text-shadow: 0 0 14px rgba(255, 255, 255, 0.6);
-            font-variant-numeric: tabular-nums;
-        }
-
-        .holo-speed .dim-zero {
-            color: rgba(255, 255, 255, 0.26);
-            text-shadow: none;
-        }
-
-        .holo-panel.state-redline .holo-speed {
-            color: #ffe4e6;
-            text-shadow: 0 0 18px rgba(255, 36, 66, 0.92);
-        }
-
-        .holo-flags {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            color: rgba(255, 255, 255, 0.32);
-            line-height: 1;
-        }
-
-        .holo-flags .flag-active {
-            color: #ffffff;
-            text-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
-        }
-
-        .holo-flags .flag-warn {
-            color: #ff4761;
-            text-shadow: 0 0 10px rgba(255, 36, 66, 0.9);
-        }
-
-        .holo-meta-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-top: 4px;
-            padding-right: 12px;
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: 1px;
-        }
-
-        .holo-gear {
-            color: #4ade80;
-            text-shadow: 0 0 12px rgba(74, 222, 128, 0.78);
-        }
-
-        .holo-panel.state-redline .holo-gear {
-            color: #ff4761;
-            text-shadow: 0 0 14px rgba(255, 36, 66, 0.95);
-        }
-
-        .holo-unit {
-            color: rgba(255, 255, 255, 0.85);
-        }
-
-        .rpm-bar-track {
-            width: 100%;
-            height: 3.5px;
-            background: rgba(255, 255, 255, 0.22);
-            border-radius: 99px;
+        /* Audio-only YouTube Dock (di luar Pop-Out agar tetap hidup saat ditutup) */
+        .shared-youtube-dock {
+            position: fixed;
+            left: 0;
+            bottom: 0;
+            width: 1px;
+            height: 1px;
             overflow: hidden;
-            margin-top: 6px;
+            opacity: 0.01;
+            pointer-events: none;
+            z-index: 0;
         }
-
-        .rpm-bar-fill {
-            height: 100%;
-            width: 0%;
-            background: #ffffff;
-            box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
-            transition: width 0.06s linear, background-color 0.15s;
-        }
-
-        .holo-panel.state-redline .rpm-bar-fill {
-            background: #ff2442;
-            box-shadow: 0 0 14px #ff2442;
-        }
-
-        /* ===== Baris Indikator Tambahan: Sein, Fuel, Health & Odometer ===== */
-        .holo-sub-bars {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-            margin-top: 6px;
-        }
-
-        .sub-meter {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-
-        .sub-meter-lbl {
-            display: flex;
-            justify-content: space-between;
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 9px;
-            letter-spacing: 1px;
-            color: rgba(255, 255, 255, 0.65);
-        }
-
-        .sub-bar-track {
-            width: 100%;
-            height: 2.5px;
-            background: rgba(255, 255, 255, 0.18);
-            border-radius: 99px;
-            overflow: hidden;
-        }
-
-        .sub-bar-fill {
-            height: 100%;
-            width: 100%;
-            background: #38bdf8;
-            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
-            transition: width 0.2s ease, background-color 0.2s ease;
-        }
-
-        .sub-bar-fill.eng {
-            background: #4ade80;
-            box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
-        }
-
-        .sub-bar-fill.low {
-            background: #ff2442;
-            box-shadow: 0 0 10px rgba(255, 36, 66, 0.9);
-        }
-
-        .holo-bottom-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-top: 6px;
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 10px;
-            letter-spacing: 1px;
-            color: rgba(255, 255, 255, 0.65);
-        }
-
-        .holo-blinkers {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 11px;
-            color: rgba(255, 255, 255, 0.18);
-        }
-
-        .holo-blinkers span.active {
-            color: #4ade80;
-            text-shadow: 0 0 10px rgba(74, 222, 128, 0.95);
-            animation: holoBlink 0.5s infinite alternate;
-        }
-
-        .holo-flags .flag-blink-warn {
-            color: #ff4761;
-            text-shadow: 0 0 10px rgba(255, 36, 66, 0.95);
-            animation: holoBlink 0.45s infinite alternate;
-        }
-
-        @keyframes holoBlink {
-            from { opacity: 1; }
-            to { opacity: 0.2; }
+        #sharedYoutubeMount, #sharedYoutubeMount iframe, #sharedYoutubeMount > div {
+            width: 1px !important;
+            height: 1px !important;
+            border: 0;
         }
     </style>
 </head>
-<body>
-    <div id="holo-panel" class="holo-panel state-off">
-        <!-- Kontrol mini geser & ukuran (muncul saat diarahkan mouse) -->
-        <div class="holo-controls">
-            <button type="button" id="btn-zoom-out" class="holo-btn" title="Perkecil">−</button>
-            <button type="button" id="btn-zoom-in" class="holo-btn" title="Perbesar">+</button>
-            <button type="button" id="btn-reset-pos" class="holo-btn reset-btn" title="Reset posisi & ukuran">RESET</button>
-        </div>
+<body class="w-screen h-screen bg-transparent overflow-hidden">
 
-        <div class="holo-content">
-            <div class="holo-top-row">
-                <div id="holo-speed" class="holo-speed"><span class="dim-zero">00</span>0</div>
-                <div class="holo-flags">
-                    <span id="flag-hbr">HBK</span>
-                    <span id="flag-abs">ABS</span>
-                </div>
-            </div>
-            <div class="holo-meta-row">
-                <span id="holo-gear" class="holo-gear">GEAR N</span>
-                <span id="holo-unit" class="holo-unit">KMH</span>
-            </div>
-            <div class="rpm-bar-track">
-                <div id="rpm-fill" class="rpm-bar-fill"></div>
-            </div>
+    <!-- Status Banner NUI (hanya muncul saat intro / engine off / cursor mode) -->
+    <div id="intro-indicator" class="hidden fixed right-8 bottom-36 flex flex-col items-end pointer-events-none z-10 transition-opacity duration-500">
+        <span class="font-cyber text-lg font-black tracking-[0.32em] text-white" style="text-shadow: 0 0 18px rgba(255,255,255,0.8), 0 0 36px rgba(34,211,238,0.45);">SYSTEM ONLINE</span>
+        <span class="font-mono-tech text-[10px] tracking-[0.45em] text-cyan-400 mt-0.5">DRIVE SAFE</span>
+    </div>
 
-            <!-- Bar Fuel & Engine Health -->
-            <div class="holo-sub-bars">
-                <div class="sub-meter">
-                    <div class="sub-meter-lbl"><span>FUEL</span><span id="fuel-txt">100%</span></div>
-                    <div class="sub-bar-track"><div id="fuel-fill" class="sub-bar-fill"></div></div>
-                </div>
-                <div class="sub-meter">
-                    <div class="sub-meter-lbl"><span>ENG</span><span id="eng-txt">100%</span></div>
-                    <div class="sub-bar-track"><div id="eng-fill" class="sub-bar-fill eng"></div></div>
-                </div>
-            </div>
+    <div id="off-indicator" class="hidden fixed right-8 bottom-24 flex flex-col items-end pointer-events-none z-10">
+        <span class="font-cyber text-base font-bold tracking-[0.35em] text-rose-500" style="text-shadow: 0 0 16px rgba(244,63,94,0.6);">ENGINE OFF</span>
+        <span class="font-mono-tech text-[9px] tracking-[0.4em] text-zinc-400 mt-0.5 animate-pulse">SYSTEM STANDBY</span>
+    </div>
 
-            <!-- Sein & Odometer -->
-            <div class="holo-bottom-row">
-                <div class="holo-blinkers">
-                    <span id="ind-left">◀</span>
-                    <span id="ind-right">▶</span>
+    <div id="cursor-mode-badge" class="hidden fixed right-8 bottom-48 text-[10px] font-mono-tech px-2.5 py-1 rounded-full bg-zinc-950/85 border border-amber-400/50 text-amber-300 z-30 pointer-events-none">
+        F5 CURSOR • DRAG • KLIK KANAN
+    </div>
+
+    <!-- HUD Hologram Utama (Default Kanan Bawah) -->
+    <div id="holo-stage" class="holo-stage hidden flex items-center justify-center rounded-2xl" style="--tx:0px;--ty:0px;--sc:1;transform:translate(0px,0px) scale(1);">
+        <!-- 1. Minimal Split -->
+        <div id="opt-1" class="ui-opt flex flex-col items-center justify-center">
+            <div class="w-[360px] sm:w-[440px] px-2 py-2" style="transform: skewX(-10deg);">
+                <div class="flex items-center justify-between gap-4 px-1">
+                    <div class="flex items-center gap-2">
+                        <span class="holo-gear font-cyber text-[44px] font-black text-white leading-none" style="text-shadow:0 0 14px rgba(255,255,255,0.6);">N</span>
+                        <div class="h-9 w-[2px] bg-white/30 rounded-full"></div>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span class="holo-speed font-cyber text-[70px] sm:text-[82px] font-bold tracking-[0.06em] text-white tabular-nums leading-none" style="text-shadow:0 0 16px rgba(255,255,255,0.6);">000</span>
+                        <span class="holo-unit font-cyber text-[13px] font-bold tracking-widest text-white/60">KPH</span>
+                    </div>
+                    <div class="flex flex-col items-end text-[10px] font-mono-tech leading-tight gap-0.5">
+                        <span class="text-sky-400">F <b id="val-fuel-1">100%</b></span>
+                        <span class="text-emerald-400">E <b id="val-eng-1">100%</b></span>
+                        <span id="val-belt-1" class="text-emerald-400">BLT</span>
+                    </div>
                 </div>
-                <span id="holo-odo">000000.0</span>
+                <div class="w-full h-[3px] bg-white/15 rounded-full overflow-hidden mt-1.5">
+                    <div class="holo-rpm-bar h-full bg-white smooth rounded-full" style="width: 0%;"></div>
+                </div>
             </div>
         </div>
 
-        <!-- Tampilan Mati (Standby) -->
-        <div class="holo-off-badge">
-            <span class="holo-off-text">STANDBY</span>
-            <div class="holo-off-line"></div>
+        <!-- 2. Cyber Cyan -->
+        <div id="opt-2" class="ui-opt hidden flex-col items-center justify-center">
+            <div class="w-[340px] sm:w-[400px] px-2 py-2" style="transform: skewX(-12deg) perspective(700px) rotateX(8deg);">
+                <div id="opt2-rpm-segs" class="flex items-center gap-1 mb-2 px-1"></div>
+                <div class="flex items-end justify-between px-1">
+                    <div class="flex flex-col items-start mb-1">
+                        <span class="font-mono-tech text-[10px] tracking-[0.25em] text-cyan-400/80">GEAR</span>
+                        <span class="holo-gear font-cyber text-[52px] font-black leading-none text-cyan-300" style="text-shadow:0 0 18px rgba(34,211,238,0.85);">N</span>
+                    </div>
+                    <div class="flex flex-col items-end leading-none">
+                        <span class="holo-speed font-cyber text-[76px] sm:text-[88px] font-black tracking-[0.04em] text-white tabular-nums leading-[0.86]" style="text-shadow:0 0 16px rgba(34,211,238,0.65);">000</span>
+                        <span class="holo-unit font-cyber text-[12px] tracking-[0.35em] text-cyan-400 mt-1">KPH</span>
+                    </div>
+                </div>
+                <div class="h-[1px] w-full bg-gradient-to-r from-cyan-400/70 via-cyan-300/40 to-transparent my-2"></div>
+                <div class="flex items-center justify-between text-[11px] font-mono-tech tracking-wider px-1">
+                    <div class="flex items-center gap-3">
+                        <span id="val-belt-2" class="text-emerald-400">● BELT</span>
+                        <span id="val-lamp-2" class="text-white/40">○ LAMP</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-cyan-300">F <b id="val-fuel-2" class="text-white">100%</b></span>
+                        <span class="text-emerald-400">E <b id="val-eng-2" class="text-white">100%</b></span>
+                        <span id="val-odo-2" class="text-white/55">00000</span>
+                    </div>
+                </div>
+            </div>
         </div>
 
-        <!-- Animasi WELCOME saat Mesin Nyala -->
-        <div class="holo-welcome">
-            <div class="welcome-word">WELCOME</div>
-            <div class="welcome-laser"></div>
-            <div class="welcome-sub">SYSTEM ONLINE</div>
+        <!-- 3. JDM Amber -->
+        <div id="opt-3" class="ui-opt hidden flex-col items-center justify-center">
+            <div class="w-[340px] sm:w-[390px] px-2 py-2" style="transform: skewX(-8deg) perspective(700px) rotateX(6deg);">
+                <div class="flex items-baseline justify-between px-1 mb-0.5">
+                    <div class="flex items-baseline gap-1.5">
+                        <span class="text-[11px] font-cyber tracking-[0.2em] text-amber-400/80">G</span>
+                        <span class="holo-gear font-cyber text-[38px] font-black text-amber-400 leading-none" style="text-shadow:0 0 14px rgba(251,191,36,0.75);">N</span>
+                    </div>
+                    <span class="holo-speed font-cyber text-[80px] sm:text-[94px] font-black tracking-[0.04em] text-white tabular-nums leading-[0.85]" style="text-shadow:0 0 18px rgba(251,146,60,0.55);">000</span>
+                    <span class="holo-unit font-cyber text-[13px] font-bold tracking-widest text-amber-400">KPH</span>
+                </div>
+                <div class="w-full h-[5px] bg-amber-950/60 rounded-sm overflow-hidden mb-1.5 border border-amber-500/20">
+                    <div class="holo-rpm-bar h-full bg-amber-400 smooth" style="width: 0%;"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] font-cyber font-bold tracking-wider px-0.5">
+                    <div class="flex items-center gap-3">
+                        <span id="val-belt-3" class="text-emerald-400">BELT</span>
+                        <span id="val-lamp-3" class="text-amber-300/40">LAMP</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-amber-400">F <b id="val-fuel-3" class="text-white">100%</b></span>
+                        <span class="text-emerald-400">E <b id="val-eng-3" class="text-white">100%</b></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Classic 7-Seg -->
+        <div id="opt-4" class="ui-opt hidden flex-col items-center justify-center">
+            <div class="w-[340px] sm:w-[390px] px-2 py-2" style="transform: skewX(-10deg) perspective(700px) rotateX(6deg);">
+                <div class="flex items-end justify-center leading-none mb-0.5">
+                    <span class="holo-speed font-cyber text-[78px] sm:text-[92px] font-bold tracking-[0.06em] text-white tabular-nums leading-[0.88]" style="text-shadow:0 0 18px rgba(255,255,255,0.65);">000</span>
+                </div>
+                <div class="flex items-center justify-between px-1 mb-1.5">
+                    <div class="flex items-center gap-1.5 text-[15px] font-cyber font-bold tracking-widest">
+                        <span class="text-white/30 text-[10px]">◀</span>
+                        <span class="text-amber-400">GEAR <b class="holo-gear">N</b></span>
+                        <span class="text-white/30 text-[10px]">▶</span>
+                    </div>
+                    <span class="holo-unit font-cyber text-[15px] font-bold tracking-widest text-white/95">KPH</span>
+                </div>
+                <div class="w-full h-[5px] bg-white/20 rounded-full overflow-hidden mb-1.5">
+                    <div class="holo-rpm-bar h-full bg-white smooth rounded-full" style="width: 0%;"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] sm:text-[12px] font-cyber font-bold tracking-wider px-0.5">
+                    <div class="flex items-center gap-3">
+                        <span id="val-belt-4" class="text-emerald-400">BELT</span>
+                        <span id="val-lamp-4" class="text-white/35">LAMP</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-sky-400">FUEL <b id="val-fuel-4" class="text-white">100%</b></span>
+                        <span class="text-emerald-400">ENG <b id="val-eng-4" class="text-white">100%</b></span>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
+    <!-- Pop-Out Config (Klik Kanan saat Cursor Aktif) -->
+    <div id="popout-record" class="hidden fixed right-8 bottom-44 z-30 bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3 shadow-[0_20px_50px_rgba(0,0,0,0.85)] min-w-[270px]">
+        <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-zinc-800">
+            <span class="text-[10px] font-cyber font-bold tracking-widest text-white">PILIH STYLE HUD</span>
+            <button onclick="closePopout()" class="w-5 h-5 rounded-md bg-zinc-800 hover:bg-rose-600/30 hover:text-rose-400 text-zinc-400 flex items-center justify-center text-[10px]">✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="selectOpt(1)" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white text-[11px] font-bold">1. Minimal Split</button>
+            <button onclick="selectOpt(2)" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold">2. Cyber Cyan</button>
+            <button onclick="selectOpt(3)" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold">3. JDM Amber</button>
+            <button onclick="selectOpt(4)" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white text-[11px] font-bold">4. Classic 7-Seg</button>
+        </div>
+
+        <div class="mt-2.5 pt-2 border-t border-zinc-800 flex items-center justify-between gap-2">
+            <span class="text-[10px] font-cyber font-bold tracking-widest text-zinc-400">SATUAN</span>
+            <div class="flex gap-1.5">
+                <button id="unit-kph" onclick="setUnit('KPH')" class="px-3 py-1 rounded-md bg-white text-zinc-950 text-[10px] font-bold">KPH</button>
+                <button id="unit-mph" onclick="setUnit('MPH')" class="px-3 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-bold">MPH</button>
+            </div>
+        </div>
+
+        <div class="mt-2.5 pt-2 border-t border-zinc-800 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-cyber font-bold tracking-widest text-zinc-400">UKURAN</span>
+                <input id="holo-scale-slider" type="range" min="0.5" max="1.6" step="0.05" value="1" oninput="setHoloScale(this.value)" class="flex-1 accent-cyan-400 h-1.5 bg-zinc-800 rounded-lg cursor-pointer">
+                <span id="holo-scale-val" class="text-[10px] font-mono-tech text-white w-9 text-right">100%</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[9px] font-mono-tech text-zinc-500">Klik kanan untuk tutup</span>
+                <button onclick="resetHoloTransform()" class="px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-bold">Reset</button>
+            </div>
+        </div>
+
+        <div class="mt-2.5 pt-2 border-t border-zinc-800 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+                <span class="text-[10px] font-cyber font-bold tracking-widest text-rose-400">YOUTUBE AUDIO</span>
+                <button onclick="stopYouTube()" class="text-[9px] font-mono-tech text-zinc-400 hover:text-rose-400">Stop</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <input id="yt-url-input" type="text" placeholder="Paste link YouTube..." class="flex-1 min-w-0 px-2 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-[10px] text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400">
+                <button onclick="playYouTube()" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold shrink-0">Play</button>
+            </div>
+            <div id="yt-status" class="hidden text-[9px] font-mono-tech text-emerald-400 bg-zinc-900/80 border border-zinc-800 rounded-md px-2 py-1 truncate"></div>
+        </div>
+    </div>
+
+    <!-- Audio-only YouTube Dock (di luar Pop-Out agar tetap hidup saat ditutup) -->
+    <div id="yt-audio-host" class="shared-youtube-dock" aria-hidden="true">
+        <div id="sharedYoutubeMount"></div>
+    </div>
+
     <script>
-        const panel = document.getElementById('holo-panel');
-        const speedEl = document.getElementById('holo-speed');
-        const gearEl = document.getElementById('holo-gear');
-        const unitEl = document.getElementById('holo-unit');
-        const hbrEl = document.getElementById('flag-hbr');
-        const absEl = document.getElementById('flag-abs');
-        const rpmFill = document.getElementById('rpm-fill');
-        const fuelFill = document.getElementById('fuel-fill');
-        const fuelTxt = document.getElementById('fuel-txt');
-        const engFill = document.getElementById('eng-fill');
-        const engTxt = document.getElementById('eng-txt');
-        const indLeftEl = document.getElementById('ind-left');
-        const indRightEl = document.getElementById('ind-right');
-        const odoEl = document.getElementById('holo-odo');
+        const STORAGE_KEY = 'fivem_holo_speedo_cfg_v1';
+        const raceState = { cursorMode: false, inVehicle: false, engineOn: false };
 
-        const SCALES = {
-            0: { factor: 3.6,      unit: 'KMH' },
-            1: { factor: 2.236936, unit: 'MPH' },
-            2: { factor: 1.943844, unit: 'KTS' }
-        };
+        let speed = 0, rpm = 0, gear = 'N';
+        let fuel = 100, engineHealth = 100, odo = 0;
+        let seatbelt = true, lightsOn = false;
+        let isBooting = false, bootStart = 0;
+        let popoutOpen = false, speedUnit = 'KPH';
+        let holoScale = 1, holoX = 0, holoY = 0;
+        let isDragging = false, dragMoved = false;
+        let dragStartX = 0, dragStartY = 0, startX = 0, startY = 0;
+        let introFadeTimer = null, introDoneTimer = null, outroTimer = null;
 
-        const state = {
-            engine: false,
-            speed: 0,       // m/s
-            speedMode: 0,   // 0: KMH, 1: MPH, 2: Knots
-            rpm: 0,         // 0..1
-            fuel: 1,
-            health: 1,
-            gear: 0,
-            lights: 0,
-            leftInd: false,
-            rightInd: false,
-            odometer: 0,
-            seatbelts: false,
-            visible: true
-        };
+        const hudStage = document.getElementById('holo-stage');
+        const popoutEl = document.getElementById('popout-record');
 
-        let isWelcoming = false;
-        let welcomeTimer = null;
-        let sweepVal = 0;
+        // Segmen RPM Opsi 2
+        const segContainer = document.getElementById('opt2-rpm-segs');
+        if (segContainer) {
+            for (let i = 0; i < 16; i++) {
+                const seg = document.createElement('div');
+                seg.className = 'opt2-seg flex-1 h-2 rounded-sm transition-all duration-75';
+                seg.style.backgroundColor = 'rgba(255,255,255,0.14)';
+                segContainer.appendChild(seg);
+            }
+        }
 
-        function playWelcomeSequence() {
-            isWelcoming = true;
-            clearTimeout(welcomeTimer);
-            panel.classList.remove('state-welcome');
-            void panel.offsetWidth;
-            panel.classList.add('state-welcome');
+        function saveConfig() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    opt: currentOpt,
+                    unit: speedUnit,
+                    scale: holoScale,
+                    x: holoX,
+                    y: holoY
+                }));
+            } catch (e) {}
+        }
 
-            // Startup sweep RPM bar bersamaan dengan Welcome
-            const start = Date.now();
-            const dur = 2000;
-            function step() {
-                if (!state.engine) { sweepVal = 0; return; }
-                const t = (Date.now() - start) / dur;
-                if (t >= 1) {
-                    sweepVal = 0;
-                    render();
-                    return;
+        let currentOpt = 1;
+        function loadConfig() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const cfg = JSON.parse(raw);
+                if (cfg.opt) selectOpt(cfg.opt, false);
+                if (cfg.unit) setUnit(cfg.unit, false);
+                if (typeof cfg.scale === 'number') {
+                    holoScale = Math.min(1.6, Math.max(0.5, cfg.scale));
+                    const slider = document.getElementById('holo-scale-slider');
+                    if (slider) slider.value = String(holoScale);
+                    document.getElementById('holo-scale-val').innerText = `${Math.round(holoScale * 100)}%`;
                 }
-                sweepVal = t < 0.5 ? t * 2 : (1 - t) * 2;
-                render();
-                requestAnimationFrame(step);
-            }
-            requestAnimationFrame(step);
-
-            welcomeTimer = setTimeout(() => {
-                isWelcoming = false;
-                panel.classList.remove('state-welcome');
-                render();
-            }, 2200);
+                if (typeof cfg.x === 'number') holoX = cfg.x;
+                if (typeof cfg.y === 'number') holoY = cfg.y;
+                applyHoloTransform();
+            } catch (e) {}
         }
 
-        function stopWelcomeSequence() {
-            isWelcoming = false;
-            sweepVal = 0;
-            clearTimeout(welcomeTimer);
-            panel.classList.remove('state-welcome');
+        function clearEngineTimers() {
+            if (introFadeTimer) { clearTimeout(introFadeTimer); introFadeTimer = null; }
+            if (introDoneTimer) { clearTimeout(introDoneTimer); introDoneTimer = null; }
+            if (outroTimer) { clearTimeout(outroTimer); outroTimer = null; }
         }
 
-        function toBool(v) {
-            if (typeof v === 'string') {
-                const t = v.trim().toLowerCase();
-                return !(t === '' || t === 'false' || t === '0' || t === 'off' || t === 'null' || t === 'undefined');
-            }
-            return !!v;
-        }
+        function playIntro(withSweep = true) {
+            clearEngineTimers();
+            const offInd = document.getElementById('off-indicator');
+            const introInd = document.getElementById('intro-indicator');
+            if (offInd) offInd.classList.add('hidden');
+            hudStage.classList.remove('hidden');
 
-        const clamp01 = n => Math.min(1, Math.max(0, Number(n) || 0));
+            if (withSweep) {
+                isBooting = false;
+                hudStage.classList.remove('intro-anim', 'outro-anim', 'damage-shake');
+                hudStage.classList.add('engine-off');
 
-        function formatLeadingZeros(num) {
-            const clamped = Math.max(0, Math.round(num));
-            const s = String(clamped).padStart(3, '0');
-            let out = '';
-            let leading = true;
-            for (const ch of s) {
-                if (ch === '0' && leading && clamped < 100) {
-                    out += '<span class="dim-zero">0</span>';
-                } else {
-                    leading = false;
-                    out += ch;
+                if (introInd) {
+                    introInd.classList.remove('hidden');
+                    introInd.style.opacity = '1';
+                    introFadeTimer = setTimeout(() => {
+                        introInd.style.opacity = '0';
+                        introDoneTimer = setTimeout(() => {
+                            introInd.classList.add('hidden');
+                            if (!raceState.engineOn) return;
+                            hudStage.classList.remove('engine-off', 'outro-anim', 'intro-anim');
+                            void hudStage.offsetWidth;
+                            hudStage.classList.add('intro-anim');
+                            isBooting = true;
+                            bootStart = performance.now();
+                        }, 300);
+                    }, 700);
                 }
+            } else {
+                hudStage.classList.remove('engine-off', 'outro-anim', 'intro-anim');
+                void hudStage.offsetWidth;
+                hudStage.classList.add('intro-anim');
             }
-            return out;
         }
 
-        function render() {
-            if (!state.visible) {
-                panel.classList.add('hidden');
+        function playOutro() {
+            clearEngineTimers();
+            const introInd = document.getElementById('intro-indicator');
+            const offInd = document.getElementById('off-indicator');
+            if (introInd) {
+                introInd.style.opacity = '0';
+                introInd.classList.add('hidden');
+            }
+            isBooting = false;
+            hudStage.classList.remove('intro-anim', 'outro-anim');
+            void hudStage.offsetWidth;
+            hudStage.classList.add('outro-anim');
+            outroTimer = setTimeout(() => {
+                if (!raceState.engineOn && raceState.inVehicle) {
+                    hudStage.classList.add('engine-off');
+                    if (offInd) offInd.classList.remove('hidden');
+                }
+            }, 620);
+        }
+
+        function setCursorMode(enabled) {
+            raceState.cursorMode = Boolean(enabled);
+            const badge = document.getElementById('cursor-mode-badge');
+            if (badge) badge.classList.toggle('hidden', !raceState.cursorMode);
+            hudStage.classList.toggle('ring-1', raceState.cursorMode);
+            hudStage.classList.toggle('ring-amber-400/50', raceState.cursorMode);
+            if (!raceState.cursorMode) closePopout();
+        }
+
+        function togglePopout() {
+            popoutOpen = !popoutOpen;
+            popoutEl.classList.toggle('hidden', !popoutOpen);
+        }
+
+        function closePopout() {
+            popoutOpen = false;
+            popoutEl.classList.add('hidden');
+        }
+
+        // Klik kanan pada HUD untuk buka/tutup Pop-Out
+        hudStage.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.target.closest('#popout-record')) return;
+            if (dragMoved) { dragMoved = false; return; }
+            if (!raceState.cursorMode) return;
+            togglePopout();
+        });
+
+        // Drag & Drop posisi saat cursorMode aktif
+        hudStage.addEventListener('mousedown', (e) => {
+            if (!raceState.cursorMode || e.button !== 0) return;
+            isDragging = true;
+            dragMoved = false;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            startX = holoX;
+            startY = holoY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - dragStartX;
+            const dy = e.clientY - dragStartY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+            holoX = startX + dx;
+            holoY = startY + dy;
+            applyHoloTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                saveConfig();
+            }
+        });
+
+        function applyHoloTransform() {
+            hudStage.style.setProperty('--tx', `${holoX}px`);
+            hudStage.style.setProperty('--ty', `${holoY}px`);
+            hudStage.style.setProperty('--sc', `${holoScale}`);
+            hudStage.style.transform = `translate(${holoX}px, ${holoY}px) scale(${holoScale})`;
+        }
+
+        function setHoloScale(val) {
+            holoScale = parseFloat(val);
+            document.getElementById('holo-scale-val').innerText = `${Math.round(holoScale * 100)}%`;
+            applyHoloTransform();
+            saveConfig();
+        }
+
+        function resetHoloTransform() {
+            holoScale = 1; holoX = 0; holoY = 0;
+            document.getElementById('holo-scale-slider').value = '1';
+            document.getElementById('holo-scale-val').innerText = '100%';
+            applyHoloTransform();
+            saveConfig();
+        }
+
+        function selectOpt(num, persist = true) {
+            currentOpt = num;
+            document.querySelectorAll('.ui-opt').forEach(el => {
+                el.classList.add('hidden');
+                el.classList.remove('flex');
+            });
+            const target = document.getElementById(`opt-${num}`);
+            if (target) {
+                target.classList.remove('hidden');
+                target.classList.add('flex');
+            }
+            if (persist) saveConfig();
+        }
+
+        function setUnit(unit, persist = true) {
+            speedUnit = unit === 'MPH' ? 'MPH' : 'KPH';
+            document.querySelectorAll('.holo-unit').forEach(el => el.innerText = speedUnit);
+            const kph = document.getElementById('unit-kph');
+            const mph = document.getElementById('unit-mph');
+            if (speedUnit === 'KPH') {
+                kph.className = 'px-3 py-1 rounded-md bg-white text-zinc-950 text-[10px] font-bold';
+                mph.className = 'px-3 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-bold';
+            } else {
+                mph.className = 'px-3 py-1 rounded-md bg-white text-zinc-950 text-[10px] font-bold';
+                kph.className = 'px-3 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-bold';
+            }
+            if (persist) saveConfig();
+        }
+
+        function triggerDamage() {
+            if (!raceState.engineOn) return;
+            hudStage.classList.remove('damage-shake');
+            void hudStage.offsetWidth;
+            hudStage.classList.add('damage-shake');
+            setTimeout(() => hudStage.classList.remove('damage-shake'), 460);
+        }
+
+        function extractYouTubeId(url) {
+            if (!url) return null;
+            const trimmed = url.trim();
+            if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+            const m = trimmed.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+            return m ? m[1] : null;
+        }
+
+        function playYouTube() {
+            const vid = extractYouTubeId(document.getElementById('yt-url-input').value);
+            const status = document.getElementById('yt-status');
+            const mount = document.getElementById('sharedYoutubeMount');
+            if (!vid) {
+                status.classList.remove('hidden');
+                status.innerText = 'Link YouTube tidak valid';
                 return;
             }
-            panel.classList.remove('hidden');
-
-            const sc = SCALES[state.speedMode] || SCALES[0];
-            const displaySpeed = state.speed * sc.factor;
-            const rpmShown = Math.max(clamp01(state.rpm), sweepVal);
-            const isRedline = state.engine && !isWelcoming && state.rpm >= 0.8;
-
-            // Logika Gear: > 0 angka, 0 = R kalau bergerak, N kalau diam
-            let gearText = 'N';
-            const g = Math.max(0, Math.floor(Number(state.gear) || 0));
-            if (g > 0) gearText = String(g);
-            else if (state.speed >= 0.6) gearText = 'R';
-
-            panel.classList.toggle('state-off', !state.engine);
-            speedEl.innerHTML = formatLeadingZeros(displaySpeed);
-            gearEl.textContent = state.engine ? ('GEAR ' + gearText) : 'GEAR -';
-            unitEl.textContent = sc.unit;
-            rpmFill.style.width = (rpmShown * 100).toFixed(1) + '%';
-
-            panel.classList.toggle('state-redline', isRedline);
-            hbrEl.className = (!state.seatbelts && state.engine) ? 'flag-blink-warn' : '';
-            hbrEl.textContent = (!state.seatbelts && state.engine) ? 'BELT' : 'HBK';
-            absEl.textContent = state.lights === 2 ? 'HIGH' : (state.lights === 1 ? 'LOW' : 'ABS');
-            absEl.className = (state.lights > 0 || isRedline) ? 'flag-active' : '';
-
-            // Fuel & Engine Health
-            const fuelPct = Math.round(clamp01(state.fuel) * 100);
-            const engPct = Math.round(clamp01(state.health) * 100);
-            fuelFill.style.width = fuelPct + '%';
-            fuelTxt.textContent = fuelPct + '%';
-            fuelFill.classList.toggle('low', fuelPct <= 20);
-
-            engFill.style.width = engPct + '%';
-            engTxt.textContent = engPct + '%';
-            engFill.classList.toggle('low', engPct <= 30);
-
-            // Lampu Sein & Odometer
-            indLeftEl.classList.toggle('active', state.engine && state.leftInd);
-            indRightEl.classList.toggle('active', state.engine && state.rightInd);
-            const odoVal = state.speedMode === 0 ? state.odometer * 1.609344 : state.odometer;
-            odoEl.textContent = String(odoVal.toFixed(1)).padStart(8, '0') + (state.speedMode === 0 ? ' KM' : ' MI');
+            mount.innerHTML = `<iframe src="https://www.youtube.com/embed/${vid}?autoplay=1&loop=1&playlist=${vid}" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" frameborder="0"></iframe>`;
+            status.classList.remove('hidden');
+            status.innerText = '♪ Audio aktif (tetap hidup saat ditutup)';
         }
 
-        // ===== Fungsi Global yang Dipanggil Langsung oleh Server FiveM =====
-        window.setEngine = function(on) {
-            const was = state.engine;
-            state.engine = toBool(on);
-            if (state.engine && !was) playWelcomeSequence();
-            if (!state.engine && was) stopWelcomeSequence();
-            render();
-        };
-        window.setSpeed = function(spd) { state.speed = Math.abs(Number(spd) || 0); render(); };
-        window.setRPM = function(rpm) {
-            const n = Number(rpm) || 0;
-            state.rpm = clamp01(n > 1.5 ? n / 9000 : n);
-            render();
-        };
-        window.setFuel = function(f) { state.fuel = clamp01(f); render(); };
-        window.setHealth = function(h) { state.health = clamp01(h); render(); };
-        window.setGear = function(g) { state.gear = Number(g) || 0; render(); };
-        window.setHeadlights = function(lvl) { state.lights = Number(lvl) || 0; render(); };
-        window.setLeftIndicator = function(on) { state.leftInd = toBool(on); render(); };
-        window.setRightIndicator = function(on) { state.rightInd = toBool(on); render(); };
-        window.setSeatbelts = function(on) { state.seatbelts = toBool(on); render(); };
-        window.setSpeedMode = function(mode) { state.speedMode = SCALES[mode] ? Number(mode) : 0; render(); };
-        window.setOdometer = function(dist) { state.odometer = Math.max(0, Number(dist) || 0); render(); };
-        window.setVisible = function(vis) { state.visible = toBool(vis); render(); };
+        function stopYouTube() {
+            document.getElementById('sharedYoutubeMount').innerHTML = '';
+            document.getElementById('yt-status').classList.add('hidden');
+        }
 
-        // Tetap mendukung postMessage seperti { action: 'setSpeed', value: 25 }
-        const API_NAMES = [
-            'setEngine', 'setSpeed', 'setRPM', 'setFuel', 'setHealth', 'setGear',
-            'setHeadlights', 'setLeftIndicator', 'setRightIndicator', 'setSeatbelts',
-            'setSpeedMode', 'setOdometer', 'setVisible'
-        ];
-        window.addEventListener('message', (ev) => {
-            const d = ev.data;
-            if (!d || typeof d !== 'object') return;
-            const name = d.action || d.type || d.fn || d.name;
-            if (!API_NAMES.includes(name) || typeof window[name] !== 'function') return;
-            const args = Array.isArray(d.args) ? d.args : [d.value !== undefined ? d.value : (d.state !== undefined ? d.state : d.data)];
-            window[name].apply(window, args);
-        });
+        function renderTelemetry() {
+            const displaySpeed = speedUnit === 'MPH' ? speed * 0.621371 : speed;
+            const speedStr = String(Math.max(0, Math.round(displaySpeed))).padStart(3, '0');
+            const rpmPct = `${Math.min(100, Math.max(0, Math.round(rpm * 100)))}%`;
+            const fuelStr = `${Math.round(fuel)}%`;
+            const engStr = `${Math.round(engineHealth)}%`;
+            const odoStr = String(Math.round(odo)).padStart(5, '0');
 
-        // ===== Panel Debug Otomatis (tambahkan ?debug di akhir URL) =====
-        if (/[?&]debug\b/.test(location.search)) {
-            const log = {};
-            const messages = [];
-            const errors = [];
-            const dbg = document.createElement('pre');
-            dbg.style.cssText = 'position:fixed;top:6px;left:6px;margin:0;padding:8px;z-index:9999;' +
-                'background:rgba(0,0,0,0.82);color:#8ff0a4;font:11px/1.3 monospace;border-radius:6px;' +
-                'pointer-events:none;max-width:95vw;white-space:pre-wrap;';
-            document.body.appendChild(dbg);
+            document.querySelectorAll('.holo-speed').forEach(el => el.innerText = speedStr);
+            document.querySelectorAll('.holo-gear').forEach(el => el.innerText = gear);
+            document.querySelectorAll('.holo-rpm-bar').forEach(el => el.style.width = rpmPct);
 
-            const drawDbg = () => {
-                const rows = API_NAMES.map(n => {
-                    const e = log[n];
-                    return e ? `${n.padEnd(17)} ${JSON.stringify(e.args)} x${e.count}`
-                             : `${n.padEnd(17)} (belum)`;
-                });
-                dbg.textContent = 'DEBUG\n' + rows.join('\n') +
-                    (messages.length ? '\n\nMSG:\n' + messages.join('\n') : '') +
-                    (errors.length ? '\n\nERR:\n' + errors.join('\n') : '');
-            };
-
-            API_NAMES.forEach(name => {
-                const orig = window[name];
-                window[name] = function() {
-                    const args = Array.prototype.slice.call(arguments);
-                    const e = log[name] || (log[name] = { args: [], count: 0 });
-                    e.args = args;
-                    e.count++;
-                    drawDbg();
-                    return orig.apply(this, args);
-                };
+            ['1', '2', '3', '4'].forEach(n => {
+                const fEl = document.getElementById(`val-fuel-${n}`);
+                const eEl = document.getElementById(`val-eng-${n}`);
+                if (fEl) fEl.innerText = fuelStr;
+                if (eEl) eEl.innerText = engStr;
             });
+            const odo2 = document.getElementById('val-odo-2');
+            if (odo2) odo2.innerText = odoStr;
 
-            window.addEventListener('error', ev => { errors.push(ev.message); drawDbg(); });
-            window.addEventListener('message', ev => {
-                try { messages.push(JSON.stringify(ev.data).slice(0, 90)); } catch (e) {}
-                if (messages.length > 4) messages.shift();
-                drawDbg();
-            });
-            drawDbg();
-        }
-
-        // ===== Fitur Geser (Drag) & Perbesar/Perkecil (Zoom) =====
-        const STORAGE_KEY = 'holo_speedo_transform_v1';
-        let posX = null;
-        let posY = null;
-        let scale = 1;
-
-        function loadTransform() {
-            try {
-                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-                if (saved) {
-                    if (typeof saved.x === 'number') posX = saved.x;
-                    if (typeof saved.y === 'number') posY = saved.y;
-                    if (typeof saved.scale === 'number') scale = Math.min(2.5, Math.max(0.4, saved.scale));
-                }
-            } catch (e) {}
-            applyTransform();
-        }
-
-        function saveTransform() {
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify({ x: posX, y: posY, scale: scale }));
-            } catch (e) {}
-        }
-
-        function applyTransform() {
-            if (posX !== null && posY !== null) {
-                panel.style.left = posX + 'px';
-                panel.style.top = posY + 'px';
-                panel.style.right = 'auto';
-                panel.style.bottom = 'auto';
-            } else {
-                panel.style.left = '';
-                panel.style.top = '';
-                panel.style.right = '24px';
-                panel.style.bottom = '24px';
+            const belt1 = document.getElementById('val-belt-1');
+            if (belt1) {
+                belt1.innerText = seatbelt ? 'BLT' : 'NO';
+                belt1.className = seatbelt ? 'text-emerald-400' : 'text-rose-400';
             }
-            panel.style.transform = `scale(${scale.toFixed(2)})`;
+            const belt2 = document.getElementById('val-belt-2');
+            if (belt2) {
+                belt2.innerText = seatbelt ? '● BELT' : '○ BELT';
+                belt2.className = seatbelt ? 'text-emerald-400' : 'text-rose-400';
+            }
+            const lamp2 = document.getElementById('val-lamp-2');
+            if (lamp2) {
+                lamp2.innerText = lightsOn ? '● LAMP' : '○ LAMP';
+                lamp2.className = lightsOn ? 'text-cyan-300' : 'text-white/40';
+            }
+
+            const activeSegs = Math.round(rpm * 16);
+            document.querySelectorAll('.opt2-seg').forEach((seg, i) => {
+                seg.style.backgroundColor = i < activeSegs ? (i >= 13 ? '#f43f5e' : '#22d3ee') : 'rgba(255,255,255,0.14)';
+            });
         }
 
-        let isDragging = false;
-        let dragOffsetX = 0;
-        let dragOffsetY = 0;
-
-        panel.addEventListener('pointerdown', (e) => {
-            if (e.target.closest('.holo-controls')) return;
-            isDragging = true;
-            panel.classList.add('dragging');
-            const rect = panel.getBoundingClientRect();
-            dragOffsetX = e.clientX - rect.left;
-            dragOffsetY = e.clientY - rect.top;
-            panel.setPointerCapture(e.pointerId);
-        });
-
-        panel.addEventListener('pointermove', (e) => {
-            if (!isDragging) return;
-            posX = Math.round(e.clientX - dragOffsetX);
-            posY = Math.round(e.clientY - dragOffsetY);
-            applyTransform();
-        });
-
-        function endDrag() {
-            if (!isDragging) return;
-            isDragging = false;
-            panel.classList.remove('dragging');
-            saveTransform();
+        function tick() {
+            if (isBooting) {
+                const elapsed = performance.now() - bootStart;
+                const duration = 1200;
+                const t = Math.min(elapsed / duration, 1);
+                const sweep = Math.sin(t * Math.PI);
+                speed = Math.round(sweep * 299);
+                rpm = sweep;
+                gear = sweep > 0.7 ? '6' : (sweep > 0.4 ? '3' : 'N');
+                if (t >= 1) {
+                    isBooting = false;
+                    speed = 0;
+                    rpm = 0;
+                    gear = 'N';
+                }
+            }
+            renderTelemetry();
+            requestAnimationFrame(tick);
         }
 
-        panel.addEventListener('pointerup', endDrag);
-        panel.addEventListener('pointercancel', endDrag);
+        // Listener NUI FiveM (SendNUIMessage)
+        window.addEventListener('message', (event) => {
+            const d = event.data;
+            if (!d || typeof d !== 'object') return;
 
-        // Zoom dengan scroll mouse di atas speedometer
-        panel.addEventListener('wheel', (e) => {
-            e.preventDefault();
-            const delta = e.deltaY < 0 ? 0.08 : -0.08;
-            scale = Math.min(2.5, Math.max(0.4, scale + delta));
-            applyTransform();
-            saveTransform();
-        }, { passive: false });
+            if (typeof d.inVehicle === 'boolean') {
+                raceState.inVehicle = d.inVehicle;
+                if (!d.inVehicle) {
+                    clearEngineTimers();
+                    raceState.engineOn = false;
+                    isBooting = false;
+                    hudStage.classList.add('hidden', 'engine-off');
+                    document.getElementById('off-indicator').classList.add('hidden');
+                    document.getElementById('intro-indicator').classList.add('hidden');
+                    closePopout();
+                    return;
+                }
+                hudStage.classList.remove('hidden');
+            }
 
-        document.getElementById('btn-zoom-in').addEventListener('click', () => {
-            scale = Math.min(2.5, scale + 0.1);
-            applyTransform();
-            saveTransform();
+            if (typeof d.engineOn === 'boolean' && d.engineOn !== raceState.engineOn) {
+                raceState.engineOn = d.engineOn;
+                if (raceState.engineOn) playIntro(true);
+                else playOutro();
+            }
+
+            if (typeof d.cursorMode === 'boolean') {
+                setCursorMode(d.cursorMode);
+            }
+
+            if (d.damage) {
+                triggerDamage();
+            }
+
+            if (typeof d.speed === 'number') speed = Math.max(0, d.speed);
+            if (typeof d.rpm === 'number') rpm = Math.min(1, Math.max(0, d.rpm));
+            if (typeof d.gear === 'string') gear = d.gear;
+            if (typeof d.fuel === 'number') fuel = Math.min(100, Math.max(0, d.fuel));
+            if (typeof d.engineHealth === 'number') engineHealth = Math.min(100, Math.max(0, d.engineHealth));
+            if (typeof d.odo === 'number') odo = Math.max(0, d.odo);
+            if (typeof d.seatbelt === 'boolean') seatbelt = d.seatbelt;
+            if (typeof d.lightsOn === 'boolean') lightsOn = d.lightsOn;
+            if (d.unit === 'KPH' || d.unit === 'MPH') setUnit(d.unit, false);
         });
 
-        document.getElementById('btn-zoom-out').addEventListener('click', () => {
-            scale = Math.max(0.4, scale - 0.1);
-            applyTransform();
-            saveTransform();
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && raceState.cursorMode) {
+                closePopout();
+                fetch(`https://${GetParentResourceName ? GetParentResourceName() : 'hud'}/closeCursor`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                }).catch(() => {});
+            }
         });
 
-        document.getElementById('btn-reset-pos').addEventListener('click', () => {
-            posX = null;
-            posY = null;
-            scale = 1;
-            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-            applyTransform();
-        });
-
-        loadTransform();
-        render();
+        loadConfig();
+        tick();
     </script>
 </body>
 </html>
